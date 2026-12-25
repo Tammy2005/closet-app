@@ -55,6 +55,14 @@ button{cursor:pointer}
 .card{background:var(--surface);border:none;padding:0;border-radius:12px;overflow:hidden;text-align:left;box-shadow:var(--shadow);position:relative}
 .card .ph{aspect-ratio:3/4;background:var(--surface2);display:block;width:100%;object-fit:cover}
 .card .nm{font-size:12px;padding:4px 6px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .mv{position:absolute;left:4px;right:4px;top:calc(50% - 22px);display:flex;justify-content:space-between;pointer-events:none}
+.card .mv button{pointer-events:auto;width:40px;height:40px;border-radius:20px;border:none;background:rgba(0,0,0,.6);color:#fff;font-size:18px}
+.card .mv button:disabled{opacity:.25}
+.card.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.ghead{grid-column:1/-1;font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 -2px}
+.reorderbar{background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px;display:flex;gap:10px;align-items:center}
+.reorderbar span{flex:1}
+.aitext{width:100%;min-height:50vh;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px;font-size:13px;line-height:1.6}
 .card .fav{position:absolute;top:4px;right:6px;font-size:14px;color:#e0566b;text-shadow:0 0 3px rgba(0,0,0,.4)}
 .empty{text-align:center;color:var(--muted);padding:48px 16px}
 .fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:30px;border:none;
@@ -63,7 +71,7 @@ button{cursor:pointer}
 .banner button{margin-top:6px}
 .field{margin:14px 0}
 .field label,.label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
-.field input[type=text],.field select,.field textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 12px}
+.field input[type=text],.field input[type=url],.field select,.field textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 12px}
 .field textarea{min-height:88px;resize:vertical}
 .preview{width:100%;max-height:60vh;object-fit:contain;background:var(--surface2);border-radius:12px;display:block}
 .photo-pick{width:100%;aspect-ratio:3/4;max-height:60vh;border:2px dashed var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:15px}
@@ -123,7 +131,7 @@ let db = null;
 const S = {
   cats: [], items: [], byId: new Map(),
   filterCat: 'all', filterSeason: null, favOnly: false, q: '', sort: 'new',
-  settings: {}, listScroll: 0
+  settings: {}, listScroll: 0, reorder: false, selId: null
 };
 const thumbURLs = new Map();
 let viewURLs = [];          // 画面ごとに作る一時URL(画面を離れるときに解放)
@@ -256,6 +264,36 @@ async function loadAll(){
   S.settings = {};
   for (const r of await getAllFrom('settings')) S.settings[r.key] = r.value;
   if (S.settings.sort) S.sort = S.settings.sort;
+  normalizeRanks();
+}
+/* カテゴリ内の手動の順番(rank)を1から振り直す。rankがないものは登録順で後ろに付ける */
+function normalizeRanks(){
+  const groups = new Map();
+  S.items.forEach(i => { if (!groups.has(i.categoryId)) groups.set(i.categoryId, []); groups.get(i.categoryId).push(i); });
+  groups.forEach(list => {
+    list.sort(byRank);
+    list.forEach((i, k) => { i.rank = k + 1; });
+  });
+}
+function byCreated(a, b){ return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0; }
+function byRank(a, b){
+  const ra = typeof a.rank === 'number' ? a.rank : Infinity, rb = typeof b.rank === 'number' ? b.rank : Infinity;
+  return ra !== rb ? ra - rb : byCreated(a, b);
+}
+function nextRank(catId, exceptId){
+  return S.items.reduce((m, i) => (i.categoryId === catId && i.id !== exceptId && i.rank > m ? i.rank : m), 0) + 1;
+}
+function catOrderMap(){ const m = new Map(); S.cats.forEach((c, k) => m.set(c.id, k)); return m; }
+function byCategoryThenRank(){
+  const om = catOrderMap();
+  return (a, b) => {
+    const ca = om.has(a.categoryId) ? om.get(a.categoryId) : 1e9, cb = om.has(b.categoryId) ? om.get(b.categoryId) : 1e9;
+    return ca !== cb ? ca - cb : byRank(a, b);
+  };
+}
+function safeURL(v){
+  const t = (typeof v === 'string' ? v : '').trim();
+  return /^https?:\/\/[^\s]+$/i.test(t) ? t.slice(0, 500) : '';
 }
 async function ensureDefaults(){
   const cats = await getAllFrom('categories');
@@ -370,13 +408,15 @@ function pickImage(onFile){
 /* ---------- 一覧 ---------- */
 function filtered(){
   const q = S.q.trim().toLowerCase();
+  // 並べ替え中は、動かす先が見えるよう季節・お気に入り・検索の絞り込みを外す
+  const narrow = !S.reorder;
   let list = S.items.filter(it =>
     (S.filterCat === 'all' || it.categoryId === S.filterCat) &&
-    (!S.filterSeason || (it.seasons || []).includes(S.filterSeason)) &&
-    (!S.favOnly || it.favorite) &&
-    (!q || [it.name, it.memo, it.brand].some(v => (v || '').toLowerCase().includes(q))));
-  const byCreated = (a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
-  if (S.sort === 'old') list.sort(byCreated);
+    (!narrow || !S.filterSeason || (it.seasons || []).includes(S.filterSeason)) &&
+    (!narrow || !S.favOnly || it.favorite) &&
+    (!narrow || !q || [it.name, it.memo, it.brand, it.detail].some(v => (v || '').toLowerCase().includes(q))));
+  if (S.sort === 'cat') list.sort(byCategoryThenRank());
+  else if (S.sort === 'old') list.sort(byCreated);
   else if (S.sort === 'name') list.sort((a, b) => displayName(a).localeCompare(displayName(b), 'ja'));
   else list.sort((a, b) => byCreated(b, a));
   return list;
@@ -407,25 +447,70 @@ Views.list = function(){
   }
   function renderFilters(){
     const sortSel = h('select', {'aria-label':'並び順', onchange: async e => { S.sort = e.target.value; renderGrid(); try { await setSetting('sort', S.sort); } catch (_) {} }},
-      h('option', {value:'new'}, '新しい順'), h('option', {value:'old'}, '古い順'), h('option', {value:'name'}, '名前順'));
+      h('option', {value:'new'}, '新しい順'), h('option', {value:'old'}, '古い順'), h('option', {value:'name'}, '名前順'), h('option', {value:'cat'}, 'カテゴリ順'));
     sortSel.value = S.sort;
+    sortSel.addEventListener('change', () => { if (S.sort !== 'cat') { S.reorder = false; S.selId = null; } renderFilters(); });
     filterBox.replaceChildren(
       ...SEASONS.map(s => h('button', {class:'chip' + (S.filterSeason === s ? ' on' : ''),
         onclick: () => { S.filterSeason = S.filterSeason === s ? null : s; renderFilters(); renderGrid(); }}, s)),
       h('button', {class:'chip' + (S.favOnly ? ' on' : ''), 'aria-label':'お気に入りだけ',
         onclick: () => { S.favOnly = !S.favOnly; renderFilters(); renderGrid(); }}, '♥'),
-      sortSel);
+      sortSel,
+      S.sort === 'cat' && !S.reorder && S.items.length > 1 ? h('button', {class:'chip', onclick: () => { S.reorder = true; S.selId = null; renderFilters(); renderGrid(); }}, '並べ替え') : null);
+    reorderBar.classList.toggle('hidden', !S.reorder);
+  }
+  const reorderBar = h('div', {class:'reorderbar hidden'},
+    h('span', null, '動かしたい服をタップし、入れたい位置の服をタップする。←→で1つずつ動かせる。同じカテゴリの中で動く。'),
+    h('button', {class:'btn primary', onclick: () => { S.reorder = false; S.selId = null; renderFilters(); renderGrid(); }}, '完了'));
+
+  /* 同じカテゴリの中で、fromId の服を toIndex の位置へ動かして保存する */
+  async function moveTo(fromId, toIndex){
+    const it = S.byId.get(fromId); if (!it) return;
+    const list = S.items.filter(i => i.categoryId === it.categoryId).sort(byRank);
+    const from = list.indexOf(it);
+    if (toIndex < 0 || toIndex >= list.length || toIndex === from) return;
+    list.splice(from, 1); list.splice(toIndex, 0, it);
+    list.forEach((i, k) => { i.rank = k + 1; });
+    renderGrid();
+    // カテゴリ内の全員の順番を書き込む(読み込み時に振り直しただけの順番もここで保存される)
+    try { await run(['items'], 'readwrite', t => { const st = t.objectStore('items'); list.forEach(i => st.put(i)); }); }
+    catch (e) { saveError(e); }
+  }
+  function rankIndex(it){ return S.items.filter(i => i.categoryId === it.categoryId).sort(byRank).indexOf(it); }
+  function catSize(id){ return S.items.filter(i => i.categoryId === id).length; }
+  function tapCard(it){
+    if (!S.reorder) { go('detail', it.id); return; }
+    if (!S.selId || S.selId === it.id) { S.selId = S.selId === it.id ? null : it.id; renderGrid(); return; }
+    const sel = S.byId.get(S.selId);
+    if (!sel || sel.categoryId !== it.categoryId) { S.selId = it.id; renderGrid(); toast('同じカテゴリの中でだけ動かせる'); return; }
+    S.selId = null;
+    moveTo(sel.id, rankIndex(it));
   }
   function renderGrid(){
     if (io) io.disconnect();
     const list = filtered();
     countSub.textContent = `${S.items.length}着`;
-    grid.replaceChildren(...list.map(it => {
+    const nodes = [];
+    let lastCat = null;
+    const heads = S.sort === 'cat' && S.filterCat === 'all';
+    for (const it of list) {
+      if (heads && it.categoryId !== lastCat) { nodes.push(h('div', {class:'ghead'}, catName(it.categoryId))); lastCat = it.categoryId; }
       const img = h('img', {class:'ph', alt:'', 'data-id': it.id, decoding:'async'});
       if (thumbURLs.has(it.id) || !io) img.src = thumbURL(it); else io.observe(img);
-      return h('button', {class:'card', onclick: () => go('detail', it.id), 'aria-label': displayName(it)},
-        img, it.favorite ? h('span', {class:'fav'}, '♥') : null, h('div', {class:'nm'}, displayName(it)));
-    }));
+      let mv = null;
+      if (S.reorder) {
+        const k = rankIndex(it), n = catSize(it.categoryId);
+        const stop = e => e.stopPropagation();
+        mv = h('div', {class:'mv'},
+          h('button', {'aria-label':'前へ', disabled: k === 0, onclick: e => { stop(e); S.selId = null; moveTo(it.id, k - 1); }}, '←'),
+          h('button', {'aria-label':'後ろへ', disabled: k === n - 1, onclick: e => { stop(e); S.selId = null; moveTo(it.id, k + 1); }}, '→'));
+      }
+      const card = h('div', {class:'card' + (S.selId === it.id ? ' sel' : ''), role:'button', tabindex:'0', 'aria-label': displayName(it),
+        onclick: () => tapCard(it), onkeydown: e => { if (e.key === 'Enter') tapCard(it); }},
+        img, it.favorite ? h('span', {class:'fav'}, '♥') : null, mv, h('div', {class:'nm'}, displayName(it)));
+      nodes.push(card);
+    }
+    grid.replaceChildren(...nodes);
     if (list.length === 0) {
       emptyBox.textContent = S.items.length === 0 ? '右下の「＋」から、最初の1着を登録しよう。' : '条件に合うアイテムがない。';
       emptyBox.classList.remove('hidden');
@@ -444,7 +529,7 @@ Views.list = function(){
   app.append(
     h('header', {class:'top'}, h('h1', null, 'クローゼット', countSub),
       h('button', {class:'iconbtn', 'aria-label':'設定', onclick: () => go('settings')}, '⚙︎')),
-    h('main', {class:'wrap'}, banner, search, tabsBox, filterBox, grid, emptyBox),
+    h('main', {class:'wrap'}, banner, search, tabsBox, filterBox, reorderBar, grid, emptyBox),
     h('button', {class:'fab', 'aria-label':'アイテムを登録', onclick: () => pickImage(f => go('form', {file: f}))}, '＋'));
   renderTabs(); renderFilters(); renderGrid();
 };
@@ -491,6 +576,9 @@ Views.form = function(arg){
   const colorSel = h('select', {id:'f-color'}, h('option', {value:''}, '未設定'), COLORS.map(c => h('option', {value:c}, c)));
   colorSel.value = editing ? editing.color || '' : '';
   const brandIn = h('input', {type:'text', id:'f-brand', maxlength:'60', value: editing ? editing.brand || '' : ''});
+  const urlIn = h('input', {type:'url', id:'f-url', maxlength:'500', inputmode:'url', autocapitalize:'off', autocorrect:'off', spellcheck:'false',
+    value: editing ? editing.url || '' : '', placeholder:'https://…(商品ページなど)'});
+  const detailIn = h('input', {type:'text', id:'f-detail', maxlength:'200', value: editing ? editing.detail || '' : '', placeholder:'例: コットン100%、ややオーバーサイズ、丸首'});
   const memoIn = h('textarea', {id:'f-memo', maxlength:'1000', value: editing ? editing.memo || '' : '', placeholder:'サイズ感、手入れの方法など'});
   const seasonBox = h('div', {class:'row'});
   function renderSeasons(){
@@ -505,6 +593,8 @@ Views.form = function(arg){
   async function save(){
     if (processing) return;
     if (!editing && !newPhoto) { toast('写真を選んでほしい'); return; }
+    const rawURL = urlIn.value.trim();
+    if (rawURL && !safeURL(rawURL)) { toast('URLは http:// か https:// で始まる形で入れてほしい'); return; }
     const now = nowIso();
     const it = Object.assign({}, editing || {id: uid(), createdAt: now}, {
       name: nameIn.value.trim(),
@@ -513,9 +603,13 @@ Views.form = function(arg){
       seasons: SEASONS.filter(s => seasons.has(s)),
       brand: brandIn.value.trim(),
       memo: memoIn.value.trim(),
+      url: safeURL(rawURL),
+      detail: detailIn.value.trim(),
       favorite,
       updatedAt: now
     });
+    // 新規、またはカテゴリを変えたときは、そのカテゴリの最後に入れる
+    if (!editing || editing.categoryId !== it.categoryId) it.rank = nextRank(it.categoryId, it.id);
     if (newThumb) it.thumb = newThumb;
     saveBtn.disabled = true;
     try {
@@ -543,6 +637,8 @@ Views.form = function(arg){
       h('div', {class:'field'}, h('label', {for:'f-color'}, '色'), colorSel),
       h('div', {class:'field'}, h('span', {class:'label'}, '季節(複数選べる)'), seasonBox),
       h('div', {class:'field'}, h('label', {for:'f-brand'}, 'ブランド'), brandIn),
+      h('div', {class:'field'}, h('label', {for:'f-url'}, 'URL(商品ページなど)'), urlIn),
+      h('div', {class:'field'}, h('label', {for:'f-detail'}, '特徴メモ(素材・シルエットなど。AI相談用の書き出しに入る)'), detailIn),
       h('div', {class:'field'}, h('label', {for:'f-memo'}, 'メモ'), memoIn),
       h('div', {class:'field'}, favBtn),
       h('div', {class:'actions'}, h('button', {class:'btn', onclick: backTo}, '取り消す'), saveBtn)));
@@ -564,6 +660,8 @@ Views.detail = function(id){
     ['季節', (it.seasons || []).join('・')],
     ['ブランド', it.brand],
     ['お気に入り', it.favorite ? '♥' : ''],
+    ['URL', it.url ? h('a', {href: it.url, target:'_blank', rel:'noopener noreferrer'}, it.url) : ''],
+    ['特徴', it.detail],
     ['メモ', it.memo],
     ['登録日', fmtDate(it.createdAt)],
     ['更新日', fmtDate(it.updatedAt)]
@@ -587,6 +685,61 @@ Views.detail = function(id){
       h('div', {class:'actions'},
         h('button', {class:'btn danger', onclick: del}, '削除'),
         h('button', {class:'btn primary', onclick: () => go('form', {id})}, '編集'))));
+};
+
+/* ---------- AI相談用テキスト ---------- */
+function buildAIText(){
+  const list = S.items.slice().sort(byCategoryThenRank());
+  const lines = [
+    `# 手持ちの服の一覧(${list.length}着、${fmtDate(nowIso())}時点)`,
+    '',
+    'この一覧を使って、服の組み合わせ(スタイリング)を相談したい。次の手順で考えてほしい。',
+    '1. カテゴリ・名前・色・季節を見て、大まかな候補を選ぶ。',
+    '2. 候補のURLを開いてディテール(素材・形・色味など)を確認する。URLがない、または開けないときは「特徴」で判断する。',
+    '3. 確認した内容をもとに最終的な組み合わせを決め、番号で示す。',
+    'URLを開けたかどうかも、候補ごとに書き添えてほしい。',
+    '',
+    '各行の形式: 番号. [カテゴリ] 名前 / 色 / 季節 / ブランド / お気に入り / URL / 特徴(空の項目は省いている)',
+    ''
+  ];
+  list.forEach((it, k) => {
+    const f = [`${k + 1}. [${catName(it.categoryId)}] ${displayName(it)}`];
+    if (it.color) f.push(`色: ${it.color}`);
+    if (it.seasons && it.seasons.length) f.push(`季節: ${it.seasons.join('・')}`);
+    if (it.brand) f.push(`ブランド: ${it.brand}`);
+    if (it.favorite) f.push('お気に入り');
+    if (it.url) f.push(`URL: ${it.url}`);
+    if (it.detail) f.push(`特徴: ${it.detail.replace(/\s+/g, ' ')}`);
+    lines.push(f.join(' / '));
+  });
+  return lines.join('\n');
+}
+function copyText(text, fallbackEl){
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(fallbackEl));
+  }
+  return Promise.resolve(legacyCopy(fallbackEl));
+}
+function legacyCopy(el){
+  try { el.removeAttribute('readonly'); el.focus(); el.select(); el.setSelectionRange(0, el.value.length);
+    const ok = document.execCommand('copy'); el.setAttribute('readonly', ''); el.blur(); return ok; } catch (_) { return false; }
+}
+Views.aitext = function(){
+  const text = buildAIText();
+  const ta = h('textarea', {class:'aitext', readonly:true, value: text, 'aria-label':'AI相談用テキスト'});
+  const canShare = !!navigator.share;
+  app.append(
+    h('header', {class:'top'}, h('button', {class:'backbtn', onclick: () => go('settings')}, '‹ 設定'), h('h1', null, 'AI相談用テキスト')),
+    h('main', {class:'wrap'},
+      h('p', {style:'margin:0 0 10px;font-size:14px;color:var(--muted)'}, `${S.items.length}着・約${text.length.toLocaleString()}文字。AIとのチャットに貼り付けて使う。URLを開ける設定のAIだと手順2まで進められる。`),
+      ta,
+      h('div', {class:'actions'},
+        canShare ? h('button', {class:'btn', onclick: () => {
+          navigator.share({text}).catch(e => { if (!e || e.name !== 'AbortError') toast('共有できなかった'); });
+        }}, '共有する') : null,
+        h('button', {class:'btn primary', onclick: () => {
+          copyText(text, ta).then(ok => toast(ok ? 'コピーした' : 'コピーできなかった。テキストを長押しして選んでほしい'));
+        }}, 'コピーする'))));
 };
 
 /* ---------- 設定・バックアップ ---------- */
@@ -646,9 +799,12 @@ Views.settings = function(){
       await run(['categories','items'], 'readwrite', t => {
         t.objectStore('categories').delete(c.id);
         const st = t.objectStore('items');
-        S.items.filter(i => i.categoryId === c.id).forEach(i => st.put(Object.assign({}, i, {categoryId: OTHER_ID, updatedAt: now})));
+        let r = nextRank(OTHER_ID);
+        S.items.filter(i => i.categoryId === c.id).sort(byRank).forEach(i => {
+          i.categoryId = OTHER_ID; i.updatedAt = now; i.rank = r++;
+          st.put(i);
+        });
       });
-      S.items.forEach(i => { if (i.categoryId === c.id) { i.categoryId = OTHER_ID; i.updatedAt = now; } });
       S.cats = S.cats.filter(x => x.id !== c.id);
       if (S.filterCat === c.id) S.filterCat = 'all';
       await saveCats(); renderCats(); toast('削除した');
@@ -676,6 +832,9 @@ Views.settings = function(){
           inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) importBackup(f); });
           document.body.append(inp); inp.click();
         }}, 'バックアップから復元する')),
+      h('section', {class:'section'}, h('h2', null, 'AI相談用の書き出し'),
+        h('p', null, '手持ちの服を1着1行のテキストにし、AIへの指示文を先頭に付ける。写真は含めない。コピーしてAIとのチャットに貼り付けて使う。'),
+        h('button', {class:'btn block', onclick: () => go('aitext'), disabled: S.items.length === 0}, 'AI相談用テキストを作る')),
       h('section', {class:'section'}, h('h2', null, 'カテゴリ'), catList,
         h('div', {class:'catrow'}, newCat, h('button', {onclick: addCat, 'aria-label':'追加'}, '＋'))),
       h('section', {class:'section'}, h('h2', null, '保存の状態'), storageInfo, persistInfo,
@@ -692,7 +851,7 @@ async function exportBackup(){
   const b = busy('バックアップを用意しています…');
   let file;
   try {
-    const meta = ['id','name','categoryId','color','seasons','brand','memo','favorite','createdAt','updatedAt'];
+    const meta = ['id','name','categoryId','color','seasons','brand','memo','url','detail','rank','favorite','createdAt','updatedAt'];
     const parts = ['{"app":"closet","version":' + FORMAT_VERSION + ',"exportedAt":' + JSON.stringify(nowIso()) +
       ',"categories":' + JSON.stringify(S.cats.map(c => ({id:c.id, name:c.name, order:c.order}))) + ',"items":['];
     let n = 0;
@@ -809,6 +968,9 @@ async function importBackup(file){
           id: o.id, name: str(o.name, 80), categoryId: catMap.get(o.categoryId) || OTHER_ID,
           color: str(o.color, 30), seasons: Array.isArray(o.seasons) ? SEASONS.filter(s => o.seasons.includes(s)) : [],
           brand: str(o.brand, 60), memo: str(o.memo, 1000), favorite: !!o.favorite,
+          url: safeURL(o.url), detail: str(o.detail, 200),
+          // 追加のときは今の服の後ろに並べる(rankなし→読み込み時に後ろへ付く)
+          rank: mode === 'replace' && typeof o.rank === 'number' && isFinite(o.rank) ? o.rank : undefined,
           createdAt: created, updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : created, thumb
         });
         ps.put({id: o.id, blob: photo});
