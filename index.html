@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 外部への通信をすべて禁止する(画像はこの端末内の blob: / data: のみ) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="クローゼット">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+<title>クローゼット</title>
+<style>
+:root{
+  --bg:#f6f5f2; --surface:#ffffff; --surface2:#efede8; --text:#1d1d1f; --muted:#6e6e73;
+  --line:#dedad3; --accent:#3c5a4a; --accent-text:#ffffff; --danger:#b3261e; --chip:#e7e4dd;
+  --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141414; --surface:#1f1f1f; --surface2:#2a2a2a; --text:#f2f2f2; --muted:#a1a1a6;
+    --line:#333333; --accent:#8fb9a2; --accent-text:#10201a; --danger:#ff8a80; --chip:#2d2d2d;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  font-size:16px;line-height:1.5;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.top h1{font-size:20px;margin:0;flex:1;font-weight:700}
+.top .sub{font-size:13px;color:var(--muted);font-weight:400;margin-left:6px}
+.iconbtn{min-width:44px;min-height:44px;border:none;background:transparent;font-size:22px;border-radius:12px}
+.iconbtn:active{background:var(--surface2)}
+.backbtn{min-height:44px;border:none;background:transparent;font-size:17px;color:var(--accent);padding:0 8px 0 0}
+.wrap{padding:12px 16px 120px}
+.search{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 12px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid transparent;background:var(--chip);font-size:14px;white-space:nowrap}
+.chip.on{background:var(--accent);color:var(--accent-text)}
+.chip .n{opacity:.7;margin-left:4px;font-size:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.filters{padding:6px 0 10px}
+.filters select{min-height:36px;border-radius:18px;border:1px solid var(--line);background:var(--surface);padding:0 10px;margin-left:auto;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (min-width:600px){.grid{grid-template-columns:repeat(4,1fr)}}
+@media (min-width:900px){.grid{grid-template-columns:repeat(6,1fr)}}
+.card{background:var(--surface);border:none;padding:0;border-radius:12px;overflow:hidden;text-align:left;box-shadow:var(--shadow);position:relative}
+.card .ph{aspect-ratio:3/4;background:var(--surface2);display:block;width:100%;object-fit:cover}
+.card .nm{font-size:12px;padding:4px 6px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .fav{position:absolute;top:4px;right:6px;font-size:14px;color:#e0566b;text-shadow:0 0 3px rgba(0,0,0,.4)}
+.empty{text-align:center;color:var(--muted);padding:48px 16px}
+.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:30px;border:none;
+  background:var(--accent);color:var(--accent-text);font-size:32px;line-height:1;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:6}
+.banner{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.banner button{margin-top:6px}
+.field{margin:14px 0}
+.field label,.label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field input[type=text],.field select,.field textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 12px}
+.field textarea{min-height:88px;resize:vertical}
+.preview{width:100%;max-height:60vh;object-fit:contain;background:var(--surface2);border-radius:12px;display:block}
+.photo-pick{width:100%;aspect-ratio:3/4;max-height:60vh;border:2px dashed var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:15px}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:16px}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.btn.danger{color:var(--danger);border-color:var(--danger)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.5}
+.actions{display:flex;gap:10px;margin-top:20px}
+.actions .btn{flex:1}
+.detail-meta{background:var(--surface);border-radius:12px;padding:4px 14px;margin-top:12px}
+.detail-meta div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.detail-meta div:last-child{border-bottom:none}
+.detail-meta span:first-child{color:var(--muted);flex:none}
+.detail-meta span:last-child{text-align:right;white-space:pre-wrap;word-break:break-word}
+.section{background:var(--surface);border-radius:12px;padding:14px;margin:14px 0}
+.section h2{font-size:16px;margin:0 0 8px}
+.section p{margin:6px 0;font-size:14px;color:var(--muted)}
+.catrow{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.catrow:last-child{border-bottom:none}
+.catrow input{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;min-width:0}
+.catrow button{min-width:40px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));background:#323232;color:#fff;
+  padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw;text-align:center}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.modal{background:var(--surface);border-radius:16px;padding:18px;width:100%;max-width:440px;margin-bottom:env(safe-area-inset-bottom)}
+.modal p{margin:0 0 14px;white-space:pre-wrap}
+.modal .btn{width:100%;margin-top:8px}
+.busy{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<noscript>このアプリはJavaScriptが動く状態で開く必要がある。</noscript>
+<script>
+'use strict';
+/* =========================================================
+   クローゼット管理アプリ
+   - データはこの端末のIndexedDB(closet)にだけ保存する
+   - ネットワーク処理は一切ない(CSPでも禁止している)
+   ========================================================= */
+
+const DB_NAME = 'closet';
+const DB_VER = 1;
+const FORMAT_VERSION = 1;
+const OTHER_ID = 'other';
+const PHOTO_MAX = 1280, PHOTO_Q = 0.8;
+const THUMB_MAX = 320, THUMB_Q = 0.75;
+const REMIND_DAYS = 30;
+
+const DEFAULT_CATS = ['トップス','ボトムス','アウター','ワンピース・セットアップ','シューズ','バッグ','小物'];
+const COLORS = ['ホワイト','ブラック','グレー','ネイビー','ブルー','ブラウン','ベージュ','グリーン','カーキ','レッド','ピンク','イエロー','オレンジ','パープル','マルチ・柄'];
+const SEASONS = ['春','夏','秋','冬'];
+
+let db = null;
+const S = {
+  cats: [], items: [], byId: new Map(),
+  filterCat: 'all', filterSeason: null, favOnly: false, q: '', sort: 'new',
+  settings: {}, listScroll: 0
+};
+const thumbURLs = new Map();
+let viewURLs = [];          // 画面ごとに作る一時URL(画面を離れるときに解放)
+const app = document.getElementById('app');
+
+/* ---------- 小さな道具 ---------- */
+function h(tag, props, ...kids){
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (['value','checked','disabled','hidden','multiple','selected'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of kids.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : String(c));
+  }
+  return el;
+}
+function uid(){
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+const nowIso = () => new Date().toISOString();
+function fmtDate(iso, withTime){
+  if (!iso) return '';
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  let s = `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())}`;
+  if (withTime) s += ` ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return s;
+}
+function daysSince(iso){ const t = Date.parse(iso); return isNaN(t) ? Infinity : (Date.now() - t) / 86400000; }
+function fmtBytes(n){
+  if (!isFinite(n)) return '不明';
+  if (n < 1024) return n + ' B';
+  if (n < 1024*1024) return (n/1024).toFixed(0) + ' KB';
+  if (n < 1024*1024*1024) return (n/1024/1024).toFixed(1) + ' MB';
+  return (n/1024/1024/1024).toFixed(2) + ' GB';
+}
+function toast(msg, ms = 2600){
+  const t = h('div', {class:'toast', role:'status'}, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), ms);
+}
+function busy(msg){
+  const b = h('div', {class:'busy'}, msg || '処理中…');
+  document.body.append(b);
+  return { set: m => { b.textContent = m; }, done: () => b.remove() };
+}
+/* 選択肢つきの確認ダイアログ。押したボタンの value を返す */
+function dialog(message, buttons){
+  return new Promise(resolve => {
+    const ov = h('div', {class:'overlay'});
+    const close = v => { ov.remove(); resolve(v); };
+    const m = h('div', {class:'modal', role:'dialog', 'aria-modal':'true'},
+      h('p', null, message),
+      buttons.map(b => h('button', {class:'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : ''),
+        onclick: () => { if (b.action) b.action(); close(b.value); }}, b.label)));
+    ov.addEventListener('click', e => { if (e.target === ov) close(null); });
+    ov.append(m); document.body.append(ov);
+  });
+}
+function displayName(it){
+  if (it.name && it.name.trim()) return it.name.trim();
+  const c = S.cats.find(c => c.id === it.categoryId);
+  const d = new Date(it.createdAt);
+  return `${c ? c.name : 'アイテム'} ${isNaN(d) ? '' : (d.getMonth()+1) + '/' + d.getDate()}`;
+}
+function catName(id){ const c = S.cats.find(c => c.id === id); return c ? c.name : 'その他'; }
+function isQuota(e){ return e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); }
+function saveError(e){
+  console.error(e);
+  if (isQuota(e)) dialog('端末の保存容量が足りず、保存できなかった。\n不要なアイテムを削除するか、バックアップを書き出してから整理してほしい。データは壊れていない。', [{label:'閉じる', value:1, primary:true}]);
+  else toast('保存できなかった: ' + (e && e.message ? e.message : e));
+}
+
+/* ---------- IndexedDB ---------- */
+function openDB(){
+  return new Promise((res, rej) => {
+    if (!('indexedDB' in window)) { rej(new Error('このブラウザではIndexedDBが使えない')); return; }
+    const r = indexedDB.open(DB_NAME, DB_VER);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('items')) {
+        const s = d.createObjectStore('items', {keyPath:'id'});
+        s.createIndex('categoryId', 'categoryId');
+        s.createIndex('createdAt', 'createdAt');
+      }
+      if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath:'id'});
+      if (!d.objectStoreNames.contains('categories')) d.createObjectStore('categories', {keyPath:'id'});
+      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', {keyPath:'key'});
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('別のタブでこのアプリが開いている。閉じてから開き直してほしい'));
+  });
+}
+/* 1回のトランザクションで処理し、完了(または失敗)まで待つ */
+function run(stores, mode, fn){
+  return new Promise((res, rej) => {
+    let t, out;
+    try { t = db.transaction(stores, mode); } catch (e) { rej(e); return; }
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new Error('保存が中断された'));
+    try { out = fn(t); } catch (e) { try { t.abort(); } catch (_) {} rej(e); }
+  });
+}
+function getAllFrom(store){
+  let result = [];
+  return run([store], 'readonly', t => { t.objectStore(store).getAll().onsuccess = e => { result = e.target.result; }; })
+    .then(() => result);
+}
+function getOne(store, key){
+  let result;
+  return run([store], 'readonly', t => { t.objectStore(store).get(key).onsuccess = e => { result = e.target.result; }; })
+    .then(() => result);
+}
+async function setSetting(key, value){
+  await run(['settings'], 'readwrite', t => t.objectStore('settings').put({key, value}));
+  S.settings[key] = value;
+}
+async function loadAll(){
+  S.cats = (await getAllFrom('categories')).sort((a, b) => a.order - b.order);
+  S.items = await getAllFrom('items');
+  S.byId = new Map(S.items.map(i => [i.id, i]));
+  S.settings = {};
+  for (const r of await getAllFrom('settings')) S.settings[r.key] = r.value;
+  if (S.settings.sort) S.sort = S.settings.sort;
+}
+async function ensureDefaults(){
+  const cats = await getAllFrom('categories');
+  if (cats.length === 0) {
+    await run(['categories'], 'readwrite', t => {
+      const st = t.objectStore('categories');
+      DEFAULT_CATS.forEach((name, i) => st.put({id: uid(), name, order: i + 1}));
+      st.put({id: OTHER_ID, name: 'その他', order: 9999});
+    });
+  } else if (!cats.some(c => c.id === OTHER_ID)) {
+    await run(['categories'], 'readwrite', t => t.objectStore('categories').put({id: OTHER_ID, name:'その他', order: 9999}));
+  }
+}
+function normalizeOrders(){
+  // その他を常に最後に置き、表示順を1から振り直す
+  const list = S.cats.filter(c => c.id !== OTHER_ID);
+  const other = S.cats.find(c => c.id === OTHER_ID);
+  list.forEach((c, i) => { c.order = i + 1; });
+  if (other) { other.order = 9999; list.push(other); }
+  S.cats = list;
+}
+async function saveCats(){
+  normalizeOrders();
+  await run(['categories'], 'readwrite', t => { const st = t.objectStore('categories'); S.cats.forEach(c => st.put(c)); });
+}
+
+/* ---------- 画像 ---------- */
+async function loadImage(file){
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, {imageOrientation: 'from-image'}); } catch (_) { /* 下の方法で読む */ }
+  }
+  return await new Promise((res, rej) => {
+    const u = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(u); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('この画像は読み込めなかった')); };
+    img.src = u;
+  });
+}
+function toJpeg(src, max, q){
+  const w = src.width || src.naturalWidth, hgt = src.height || src.naturalHeight;
+  const s = Math.min(1, max / Math.max(w, hgt));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(hgt * s));
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('画像の変換に失敗した')), 'image/jpeg', q));
+}
+/* 写真を縮小して本体とサムネイルを作る。位置情報などのEXIFはここで消える */
+async function processPhoto(file){
+  const img = await loadImage(file);
+  try {
+    const photo = await toJpeg(img, PHOTO_MAX, PHOTO_Q);
+    const thumb = await toJpeg(img, THUMB_MAX, THUMB_Q);
+    return {photo, thumb};
+  } finally { if (img.close) img.close(); }
+}
+function blobToDataURL(blob){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+function dataURLToBlob(str){
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is.exec(str || '');
+  if (!m) return null;
+  const bin = atob(m[2]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], {type: m[1].toLowerCase()});
+}
+function thumbURL(it){
+  let u = thumbURLs.get(it.id);
+  if (!u && it.thumb) { u = URL.createObjectURL(it.thumb); thumbURLs.set(it.id, u); }
+  return u || '';
+}
+function dropThumb(id){ const u = thumbURLs.get(id); if (u) { URL.revokeObjectURL(u); thumbURLs.delete(id); } }
+function tempURL(blob){ const u = URL.createObjectURL(blob); viewURLs.push(u); return u; }
+
+/* 画面に入ったサムネイルから読み込む */
+const io = ('IntersectionObserver' in window) ? new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const img = e.target; const it = S.byId.get(img.dataset.id);
+    if (it) img.src = thumbURL(it);
+    io.unobserve(img);
+  }
+}, {rootMargin: '400px 0px'}) : null;
+
+/* ---------- 画面の切り替え ---------- */
+let current = 'list';
+function go(view, arg){
+  if (current === 'list') S.listScroll = window.scrollY;
+  if (io) io.disconnect();
+  viewURLs.forEach(u => URL.revokeObjectURL(u)); viewURLs = [];
+  app.replaceChildren();
+  current = view;
+  Views[view](arg);
+  window.scrollTo(0, view === 'list' ? S.listScroll : 0);
+}
+function pickImage(onFile){
+  const inp = h('input', {type:'file', accept:'image/*', class:'hidden'});
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) onFile(f); });
+  document.body.append(inp);
+  inp.click();
+}
+
+/* ---------- 一覧 ---------- */
+function filtered(){
+  const q = S.q.trim().toLowerCase();
+  let list = S.items.filter(it =>
+    (S.filterCat === 'all' || it.categoryId === S.filterCat) &&
+    (!S.filterSeason || (it.seasons || []).includes(S.filterSeason)) &&
+    (!S.favOnly || it.favorite) &&
+    (!q || [it.name, it.memo, it.brand].some(v => (v || '').toLowerCase().includes(q))));
+  const byCreated = (a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+  if (S.sort === 'old') list.sort(byCreated);
+  else if (S.sort === 'name') list.sort((a, b) => displayName(a).localeCompare(displayName(b), 'ja'));
+  else list.sort((a, b) => byCreated(b, a));
+  return list;
+}
+function needsReminder(){
+  if (S.items.length === 0) return false;
+  const last = S.settings.lastExport;
+  if (last) return daysSince(last) >= REMIND_DAYS;
+  const oldest = S.items.reduce((m, i) => i.createdAt < m ? i.createdAt : m, S.items[0].createdAt);
+  return daysSince(oldest) >= REMIND_DAYS;
+}
+
+const Views = {};
+Views.list = function(){
+  const tabsBox = h('div', {class:'tabs', role:'tablist'});
+  const filterBox = h('div', {class:'row filters'});
+  const grid = h('div', {class:'grid'});
+  const emptyBox = h('div', {class:'empty hidden'});
+  const countSub = h('span', {class:'sub'});
+
+  function renderTabs(){
+    const counts = new Map();
+    S.items.forEach(i => counts.set(i.categoryId, (counts.get(i.categoryId) || 0) + 1));
+    const mk = (id, label, n) => h('button', {class:'chip' + (S.filterCat === id ? ' on' : ''), role:'tab',
+      'aria-selected': S.filterCat === id ? 'true' : 'false',
+      onclick: () => { S.filterCat = id; renderTabs(); renderGrid(); }}, label, h('span', {class:'n'}, n));
+    tabsBox.replaceChildren(mk('all', 'すべて', S.items.length), ...S.cats.map(c => mk(c.id, c.name, counts.get(c.id) || 0)));
+  }
+  function renderFilters(){
+    const sortSel = h('select', {'aria-label':'並び順', onchange: async e => { S.sort = e.target.value; renderGrid(); try { await setSetting('sort', S.sort); } catch (_) {} }},
+      h('option', {value:'new'}, '新しい順'), h('option', {value:'old'}, '古い順'), h('option', {value:'name'}, '名前順'));
+    sortSel.value = S.sort;
+    filterBox.replaceChildren(
+      ...SEASONS.map(s => h('button', {class:'chip' + (S.filterSeason === s ? ' on' : ''),
+        onclick: () => { S.filterSeason = S.filterSeason === s ? null : s; renderFilters(); renderGrid(); }}, s)),
+      h('button', {class:'chip' + (S.favOnly ? ' on' : ''), 'aria-label':'お気に入りだけ',
+        onclick: () => { S.favOnly = !S.favOnly; renderFilters(); renderGrid(); }}, '♥'),
+      sortSel);
+  }
+  function renderGrid(){
+    if (io) io.disconnect();
+    const list = filtered();
+    countSub.textContent = `${S.items.length}着`;
+    grid.replaceChildren(...list.map(it => {
+      const img = h('img', {class:'ph', alt:'', 'data-id': it.id, decoding:'async'});
+      if (thumbURLs.has(it.id) || !io) img.src = thumbURL(it); else io.observe(img);
+      return h('button', {class:'card', onclick: () => go('detail', it.id), 'aria-label': displayName(it)},
+        img, it.favorite ? h('span', {class:'fav'}, '♥') : null, h('div', {class:'nm'}, displayName(it)));
+    }));
+    if (list.length === 0) {
+      emptyBox.textContent = S.items.length === 0 ? '右下の「＋」から、最初の1着を登録しよう。' : '条件に合うアイテムがない。';
+      emptyBox.classList.remove('hidden');
+    } else emptyBox.classList.add('hidden');
+  }
+
+  const banner = needsReminder() ? h('div', {class:'banner'},
+    S.settings.lastExport ? `最後のバックアップから${Math.floor(daysSince(S.settings.lastExport))}日経った。` : 'まだバックアップを書き出していない。',
+    'データが消えたときに戻せるよう、書き出しておこう。',
+    h('div', null, h('button', {class:'btn', onclick: () => go('settings')}, 'バックアップへ'))) : null;
+
+  const search = h('input', {type:'search', class:'search', placeholder:'名前・ブランド・メモで検索', value: S.q,
+    enterkeyhint:'search', 'aria-label':'検索'});
+  search.addEventListener('input', () => { S.q = search.value; renderGrid(); });
+
+  app.append(
+    h('header', {class:'top'}, h('h1', null, 'クローゼット', countSub),
+      h('button', {class:'iconbtn', 'aria-label':'設定', onclick: () => go('settings')}, '⚙︎')),
+    h('main', {class:'wrap'}, banner, search, tabsBox, filterBox, grid, emptyBox),
+    h('button', {class:'fab', 'aria-label':'アイテムを登録', onclick: () => pickImage(f => go('form', {file: f}))}, '＋'));
+  renderTabs(); renderFilters(); renderGrid();
+};
+
+/* ---------- 登録・編集 ---------- */
+Views.form = function(arg){
+  const editing = arg && arg.id ? S.byId.get(arg.id) : null;
+  const backTo = () => editing ? go('detail', editing.id) : go('list');
+  let newPhoto = null, newThumb = null, processing = false;
+  const seasons = new Set(editing ? editing.seasons || [] : []);
+  let favorite = editing ? !!editing.favorite : false;
+
+  const photoBox = h('div');
+  const saveBtn = h('button', {class:'btn primary', onclick: save}, '保存');
+  function showPreview(blob){
+    photoBox.replaceChildren(
+      h('img', {class:'preview', src: tempURL(blob), alt:'写真のプレビュー'}),
+      h('div', {class:'actions'}, h('button', {class:'btn', onclick: () => pickImage(handleFile)}, '写真を変える')));
+  }
+  function showPicker(msg){
+    photoBox.replaceChildren(h('button', {class:'photo-pick', onclick: () => pickImage(handleFile)}, msg || '写真を選ぶ'));
+  }
+  async function handleFile(file){
+    processing = true; saveBtn.disabled = true;
+    showPicker('写真を縮小しています…');
+    try {
+      const r = await processPhoto(file);
+      newPhoto = r.photo; newThumb = r.thumb;
+      showPreview(newPhoto);
+    } catch (e) {
+      console.error(e);
+      toast(e.message || 'この画像は使えなかった');
+      if (editing) loadExisting(); else showPicker();
+    } finally { processing = false; saveBtn.disabled = false; }
+  }
+  async function loadExisting(){
+    const p = await getOne('photos', editing.id).catch(() => null);
+    if (p && p.blob) showPreview(p.blob); else if (editing.thumb) showPreview(editing.thumb); else showPicker();
+  }
+
+  const nameIn = h('input', {type:'text', id:'f-name', maxlength:'80', value: editing ? editing.name || '' : '', placeholder:'例: 白のオックスフォードシャツ'});
+  const catSel = h('select', {id:'f-cat'}, S.cats.map(c => h('option', {value:c.id}, c.name)));
+  catSel.value = editing ? editing.categoryId : (S.filterCat !== 'all' ? S.filterCat : (S.cats[0] && S.cats[0].id));
+  const colorSel = h('select', {id:'f-color'}, h('option', {value:''}, '未設定'), COLORS.map(c => h('option', {value:c}, c)));
+  colorSel.value = editing ? editing.color || '' : '';
+  const brandIn = h('input', {type:'text', id:'f-brand', maxlength:'60', value: editing ? editing.brand || '' : ''});
+  const memoIn = h('textarea', {id:'f-memo', maxlength:'1000', value: editing ? editing.memo || '' : '', placeholder:'サイズ感、手入れの方法など'});
+  const seasonBox = h('div', {class:'row'});
+  function renderSeasons(){
+    seasonBox.replaceChildren(...SEASONS.map(s => h('button', {type:'button', class:'chip' + (seasons.has(s) ? ' on' : ''),
+      'aria-pressed': seasons.has(s) ? 'true' : 'false',
+      onclick: () => { seasons.has(s) ? seasons.delete(s) : seasons.add(s); renderSeasons(); }}, s)));
+  }
+  const favBtn = h('button', {type:'button'});
+  function renderFav(){ favBtn.className = 'chip' + (favorite ? ' on' : ''); favBtn.textContent = favorite ? '♥ お気に入り' : '♡ お気に入りにする'; }
+  favBtn.addEventListener('click', () => { favorite = !favorite; renderFav(); });
+
+  async function save(){
+    if (processing) return;
+    if (!editing && !newPhoto) { toast('写真を選んでほしい'); return; }
+    const now = nowIso();
+    const it = Object.assign({}, editing || {id: uid(), createdAt: now}, {
+      name: nameIn.value.trim(),
+      categoryId: catSel.value || OTHER_ID,
+      color: colorSel.value,
+      seasons: SEASONS.filter(s => seasons.has(s)),
+      brand: brandIn.value.trim(),
+      memo: memoIn.value.trim(),
+      favorite,
+      updatedAt: now
+    });
+    if (newThumb) it.thumb = newThumb;
+    saveBtn.disabled = true;
+    try {
+      // 写真とアイテム情報は1回のトランザクションで保存する(途中で失敗しても半端に残らない)
+      await run(['items','photos'], 'readwrite', t => {
+        t.objectStore('items').put(it);
+        if (newPhoto) t.objectStore('photos').put({id: it.id, blob: newPhoto});
+      });
+      if (newThumb) dropThumb(it.id);
+      if (editing) { const idx = S.items.findIndex(i => i.id === it.id); S.items[idx] = it; }
+      else S.items.push(it);
+      S.byId.set(it.id, it);
+      toast(editing ? '更新した' : '登録した');
+      editing ? go('detail', it.id) : go('list');
+    } catch (e) { saveBtn.disabled = false; saveError(e); }
+  }
+
+  app.append(
+    h('header', {class:'top'}, h('button', {class:'backbtn', onclick: backTo}, '‹ 戻る'),
+      h('h1', null, editing ? '編集' : '登録')),
+    h('main', {class:'wrap'},
+      photoBox,
+      h('div', {class:'field'}, h('label', {for:'f-name'}, '名前(空なら「カテゴリ＋登録日」で表示)'), nameIn),
+      h('div', {class:'field'}, h('label', {for:'f-cat'}, 'カテゴリ'), catSel),
+      h('div', {class:'field'}, h('label', {for:'f-color'}, '色'), colorSel),
+      h('div', {class:'field'}, h('span', {class:'label'}, '季節(複数選べる)'), seasonBox),
+      h('div', {class:'field'}, h('label', {for:'f-brand'}, 'ブランド'), brandIn),
+      h('div', {class:'field'}, h('label', {for:'f-memo'}, 'メモ'), memoIn),
+      h('div', {class:'field'}, favBtn),
+      h('div', {class:'actions'}, h('button', {class:'btn', onclick: backTo}, '取り消す'), saveBtn)));
+  renderSeasons(); renderFav();
+  if (arg && arg.file) handleFile(arg.file);
+  else if (editing) loadExisting();
+  else showPicker();
+};
+
+/* ---------- 詳細 ---------- */
+Views.detail = function(id){
+  const it = S.byId.get(id);
+  if (!it) { go('list'); return; }
+  const photoBox = h('div', null, h('img', {class:'preview', src: thumbURL(it), alt: displayName(it)}));
+  getOne('photos', id).then(p => { if (p && p.blob && current === 'detail') photoBox.replaceChildren(h('img', {class:'preview', src: tempURL(p.blob), alt: displayName(it)})); }).catch(() => {});
+  const rows = [
+    ['カテゴリ', catName(it.categoryId)],
+    ['色', it.color],
+    ['季節', (it.seasons || []).join('・')],
+    ['ブランド', it.brand],
+    ['お気に入り', it.favorite ? '♥' : ''],
+    ['メモ', it.memo],
+    ['登録日', fmtDate(it.createdAt)],
+    ['更新日', fmtDate(it.updatedAt)]
+  ].filter(r => r[1]);
+  async function del(){
+    const ok = await dialog(`「${displayName(it)}」を削除する。削除したものは元に戻せない。`,
+      [{label:'削除する', value:true, danger:true}, {label:'やめる', value:false}]);
+    if (!ok) return;
+    try {
+      await run(['items','photos'], 'readwrite', t => { t.objectStore('items').delete(id); t.objectStore('photos').delete(id); });
+      dropThumb(id);
+      S.items = S.items.filter(i => i.id !== id); S.byId.delete(id);
+      toast('削除した'); go('list');
+    } catch (e) { toast('削除できなかった: ' + (e.message || e)); }
+  }
+  app.append(
+    h('header', {class:'top'}, h('button', {class:'backbtn', onclick: () => go('list')}, '‹ 一覧'),
+      h('h1', null, displayName(it))),
+    h('main', {class:'wrap'}, photoBox,
+      h('div', {class:'detail-meta'}, rows.map(r => h('div', null, h('span', null, r[0]), h('span', null, r[1])))),
+      h('div', {class:'actions'},
+        h('button', {class:'btn danger', onclick: del}, '削除'),
+        h('button', {class:'btn primary', onclick: () => go('form', {id})}, '編集'))));
+};
+
+/* ---------- 設定・バックアップ ---------- */
+Views.settings = function(){
+  const storageInfo = h('p', null, '使用容量を確認しています…');
+  const persistInfo = h('p');
+  const catList = h('div');
+  const lastExport = S.settings.lastExport;
+  const estBytes = S.items.reduce((s, i) => s + (i.thumb ? i.thumb.size : 0), 0);
+
+  async function refreshStorage(){
+    let used = '';
+    try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); used = `、使用容量 約${fmtBytes(e.usage)}`; } } catch (_) {}
+    storageInfo.textContent = `${S.items.length}着を保存中${used}`;
+    let persisted = null;
+    try { if (navigator.storage && navigator.storage.persisted) persisted = await navigator.storage.persisted(); } catch (_) {}
+    persistInfo.replaceChildren(
+      persisted === true ? '消されにくい保存に設定済み。' :
+      persisted === false ? '消されにくい保存にはなっていない。ホーム画面に追加して使うと、Safariの「7日間使わないと消える」対象から外れる。' :
+      'このブラウザは保存の永続化に対応していない。',
+      persisted === false ? h('div', null, h('button', {class:'btn', onclick: async () => {
+        let ok = false; try { ok = await navigator.storage.persist(); } catch (_) {}
+        toast(ok ? '消されにくい保存にした' : 'ブラウザが許可しなかった'); refreshStorage();
+      }}, '消されにくくする')) : null);
+  }
+
+  function renderCats(){
+    catList.replaceChildren(...S.cats.map((c, i) => {
+      const isOther = c.id === OTHER_ID;
+      const inp = h('input', {type:'text', value:c.name, maxlength:'30', 'aria-label':'カテゴリ名'});
+      inp.addEventListener('change', async () => {
+        const v = inp.value.trim();
+        if (!v) { inp.value = c.name; return; }
+        c.name = v; try { await saveCats(); toast('名前を変えた'); } catch (e) { saveError(e); }
+      });
+      const movable = S.cats.filter(x => x.id !== OTHER_ID);
+      const pos = movable.indexOf(c);
+      const move = async d => {
+        const j = pos + d; if (j < 0 || j >= movable.length) return;
+        [movable[pos], movable[j]] = [movable[j], movable[pos]];
+        S.cats = movable.concat(S.cats.filter(x => x.id === OTHER_ID));
+        try { await saveCats(); } catch (e) { saveError(e); }
+        renderCats();
+      };
+      return h('div', {class:'catrow'}, inp,
+        isOther ? null : h('button', {'aria-label':'上へ', onclick: () => move(-1), disabled: pos === 0}, '↑'),
+        isOther ? null : h('button', {'aria-label':'下へ', onclick: () => move(1), disabled: pos === movable.length - 1}, '↓'),
+        isOther ? null : h('button', {'aria-label':'削除', onclick: () => delCat(c)}, '✕'));
+    }));
+  }
+  async function delCat(c){
+    const n = S.items.filter(i => i.categoryId === c.id).length;
+    const msg = n ? `「${c.name}」を削除する。入っている${n}着は「その他」へ移る。` : `「${c.name}」を削除する。`;
+    if (!await dialog(msg, [{label:'削除する', value:true, danger:true}, {label:'やめる', value:false}])) return;
+    const now = nowIso();
+    try {
+      await run(['categories','items'], 'readwrite', t => {
+        t.objectStore('categories').delete(c.id);
+        const st = t.objectStore('items');
+        S.items.filter(i => i.categoryId === c.id).forEach(i => st.put(Object.assign({}, i, {categoryId: OTHER_ID, updatedAt: now})));
+      });
+      S.items.forEach(i => { if (i.categoryId === c.id) { i.categoryId = OTHER_ID; i.updatedAt = now; } });
+      S.cats = S.cats.filter(x => x.id !== c.id);
+      if (S.filterCat === c.id) S.filterCat = 'all';
+      await saveCats(); renderCats(); toast('削除した');
+    } catch (e) { saveError(e); }
+  }
+  const newCat = h('input', {type:'text', maxlength:'30', placeholder:'新しいカテゴリ名', 'aria-label':'新しいカテゴリ名'});
+  async function addCat(){
+    const v = newCat.value.trim(); if (!v) return;
+    if (S.cats.some(c => c.name === v)) { toast('同じ名前のカテゴリがある'); return; }
+    const other = S.cats.findIndex(c => c.id === OTHER_ID);
+    S.cats.splice(other < 0 ? S.cats.length : other, 0, {id: uid(), name: v, order: 0});
+    try { await saveCats(); newCat.value = ''; renderCats(); toast('追加した'); } catch (e) { saveError(e); }
+  }
+
+  app.append(
+    h('header', {class:'top'}, h('button', {class:'backbtn', onclick: () => go('list')}, '‹ 一覧'), h('h1', null, '設定')),
+    h('main', {class:'wrap'},
+      h('section', {class:'section'}, h('h2', null, 'バックアップ'),
+        h('p', null, lastExport ? `最後の書き出し: ${fmtDate(lastExport, true)}` : 'まだ書き出していない。'),
+        h('p', null, `書き出すファイルの大きさは約${fmtBytes(estimateExportSize(estBytes))}の見込み。写真を含めた1つのJSONファイルになる。`),
+        h('button', {class:'btn primary block', onclick: exportBackup, disabled: S.items.length === 0 && S.cats.length === 0}, 'バックアップを書き出す'),
+        h('div', {style:'height:8px'}),
+        h('button', {class:'btn block', onclick: () => {
+          const inp = h('input', {type:'file', accept:'application/json,.json', class:'hidden'});
+          inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) importBackup(f); });
+          document.body.append(inp); inp.click();
+        }}, 'バックアップから復元する')),
+      h('section', {class:'section'}, h('h2', null, 'カテゴリ'), catList,
+        h('div', {class:'catrow'}, newCat, h('button', {onclick: addCat, 'aria-label':'追加'}, '＋'))),
+      h('section', {class:'section'}, h('h2', null, '保存の状態'), storageInfo, persistInfo,
+        h('p', null, 'データはこの端末のブラウザの中だけにある。外部への通信はしない。Safariの「履歴とWebサイトデータを消去」やアプリの削除で消えるため、定期的にバックアップを書き出しておくこと。'))));
+  renderCats(); refreshStorage();
+};
+function estimateExportSize(thumbBytes){
+  // 写真本体はサムネイルのおよそ10倍、Base64化で約1.34倍になる
+  return Math.round(thumbBytes * 11 * 1.34) + 2048;
+}
+
+/* 書き出し: 先にファイルを用意し、ボタンを押した瞬間に共有シートを開く(iPhoneはタップ直後でないと共有できない) */
+async function exportBackup(){
+  const b = busy('バックアップを用意しています…');
+  let file;
+  try {
+    const meta = ['id','name','categoryId','color','seasons','brand','memo','favorite','createdAt','updatedAt'];
+    const parts = ['{"app":"closet","version":' + FORMAT_VERSION + ',"exportedAt":' + JSON.stringify(nowIso()) +
+      ',"categories":' + JSON.stringify(S.cats.map(c => ({id:c.id, name:c.name, order:c.order}))) + ',"items":['];
+    let n = 0;
+    for (const it of S.items) {
+      b.set(`バックアップを用意しています… ${n + 1}/${S.items.length}`);
+      const p = await getOne('photos', it.id);
+      const o = {};
+      meta.forEach(k => { if (it[k] !== undefined) o[k] = it[k]; });
+      o.photo = p && p.blob ? await blobToDataURL(p.blob) : (it.thumb ? await blobToDataURL(it.thumb) : null);
+      o.thumb = it.thumb ? await blobToDataURL(it.thumb) : o.photo;
+      parts.push((n ? ',' : '') + JSON.stringify(o));
+      n++;
+    }
+    parts.push(']}');
+    const d = new Date(); const p2 = x => String(x).padStart(2, '0');
+    const name = `closet-backup-${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.json`;
+    file = new File(parts, name, {type:'application/json'});
+  } catch (e) { b.done(); toast('用意できなかった: ' + (e.message || e)); return; }
+  b.done();
+
+  const canShare = !!(navigator.canShare && navigator.share && navigator.canShare({files:[file]}));
+  let sharing = null;
+  // 共有シートはボタンを押したその場で開く(iPhoneはタップ直後でないと共有できない)
+  const choice = await dialog(`バックアップ(${fmtBytes(file.size)})の準備ができた。` +
+    (canShare ? '\n共有シートで「ファイルに保存」を選ぶと、iCloud Driveなどに置ける。' : ''),
+    [{label: canShare ? '保存する(共有シート)' : 'ダウンロードする', value:'go', primary:true,
+      action: () => { if (canShare) sharing = navigator.share({files:[file], title:file.name}); else downloadFile(file); }},
+     {label:'やめる', value:null}]);
+  if (!choice) return;
+  if (sharing) {
+    try { await sharing; }
+    catch (e) {
+      if (e && e.name === 'AbortError') { toast('書き出しを取り消した'); return; }
+      downloadFile(file);
+    }
+  }
+  try { await setSetting('lastExport', nowIso()); } catch (_) {}
+  toast('書き出した');
+  if (current === 'settings') go('settings');
+}
+
+function downloadFile(file){
+  const u = URL.createObjectURL(file);
+  const a = h('a', {href:u, download:file.name, class:'hidden'});
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 60000);
+}
+
+/* 復元: 「今のデータに追加」か「すべて置き換え」を選ぶ */
+async function importBackup(file){
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (_) { toast('JSONとして読めなかった'); return; }
+  if (!data || data.app !== 'closet' || !Array.isArray(data.items) || !Array.isArray(data.categories)) {
+    toast('このアプリのバックアップではない'); return;
+  }
+  if (typeof data.version === 'number' && data.version > FORMAT_VERSION) {
+    if (!await dialog('このバックアップは新しい版のアプリで作られている。読める項目だけ読み込む。', [{label:'続ける', value:true, primary:true}, {label:'やめる', value:false}])) return;
+  }
+  const mode = await dialog(`${data.items.length}着・カテゴリ${data.categories.length}件のバックアップ(${fmtDate(data.exportedAt, true)}作成)。どう読み込む？`, [
+    {label:'今のデータに追加', value:'merge', primary:true},
+    {label:'すべて置き換え', value:'replace', danger:true},
+    {label:'やめる', value:null}]);
+  if (!mode) return;
+  if (mode === 'replace' && S.items.length > 0) {
+    if (!await dialog(`今の${S.items.length}着はすべて消え、バックアップの内容に置き換わる。元に戻せない。`, [{label:'置き換える', value:true, danger:true}, {label:'やめる', value:false}])) return;
+  }
+  const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
+  const b = busy('復元しています…');
+  let added = 0, skipped = 0, broken = 0;
+  try {
+    // カテゴリの対応表を作る
+    const catMap = new Map();
+    let newCats;
+    if (mode === 'replace') {
+      newCats = [];
+      data.categories.forEach((c, i) => {
+        if (!c || typeof c.id !== 'string' || !str(c.name, 30).trim()) return;
+        newCats.push({id: c.id, name: str(c.name, 30).trim(), order: typeof c.order === 'number' ? c.order : i + 1});
+        catMap.set(c.id, c.id);
+      });
+      if (!newCats.some(c => c.id === OTHER_ID)) newCats.push({id: OTHER_ID, name:'その他', order: 9999});
+    } else {
+      newCats = S.cats.map(c => Object.assign({}, c));
+      const otherIdx = () => { const k = newCats.findIndex(c => c.id === OTHER_ID); return k < 0 ? newCats.length : k; };
+      data.categories.forEach(c => {
+        if (!c || typeof c.id !== 'string') return;
+        const name = str(c.name, 30).trim();
+        const byId = newCats.find(x => x.id === c.id);
+        const byName = newCats.find(x => x.name === name);
+        if (byId) catMap.set(c.id, byId.id);
+        else if (byName) catMap.set(c.id, byName.id);
+        else if (name) { const nc = {id: c.id, name, order: 0}; newCats.splice(otherIdx(), 0, nc); catMap.set(c.id, nc.id); }
+      });
+    }
+    const existing = mode === 'merge' ? new Set(S.items.map(i => i.id)) : new Set();
+    if (mode === 'replace') newCats.sort((a, b) => a.order - b.order);
+    S.cats = newCats; normalizeOrders();
+
+    // 1回のトランザクションでまとめて書き込む(途中で失敗したら何も変わらない)
+    await run(['items','photos','categories'], 'readwrite', t => {
+      const is = t.objectStore('items'), ps = t.objectStore('photos'), cs = t.objectStore('categories');
+      if (mode === 'replace') { is.clear(); ps.clear(); cs.clear(); }
+      S.cats.forEach(c => cs.put(c));
+      const seen = new Set();
+      for (const o of data.items) {
+        if (!o || typeof o.id !== 'string' || seen.has(o.id)) { broken++; continue; }
+        if (existing.has(o.id)) { skipped++; continue; }
+        let photo, thumb;
+        try { photo = dataURLToBlob(o.photo); thumb = dataURLToBlob(o.thumb) || photo; } catch (_) { photo = null; }
+        if (!photo) { broken++; continue; }
+        seen.add(o.id);
+        const created = typeof o.createdAt === 'string' && !isNaN(Date.parse(o.createdAt)) ? o.createdAt : nowIso();
+        is.put({
+          id: o.id, name: str(o.name, 80), categoryId: catMap.get(o.categoryId) || OTHER_ID,
+          color: str(o.color, 30), seasons: Array.isArray(o.seasons) ? SEASONS.filter(s => o.seasons.includes(s)) : [],
+          brand: str(o.brand, 60), memo: str(o.memo, 1000), favorite: !!o.favorite,
+          createdAt: created, updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : created, thumb
+        });
+        ps.put({id: o.id, blob: photo});
+        added++;
+      }
+    });
+    thumbURLs.forEach(u => URL.revokeObjectURL(u)); thumbURLs.clear();
+    await loadAll();
+    S.filterCat = 'all';
+    b.done();
+    await dialog(`復元した。追加 ${added}着` + (skipped ? `、すでにあったため飛ばした ${skipped}着` : '') + (broken ? `、読めなかった ${broken}件` : '') + '。',
+      [{label:'閉じる', value:1, primary:true}]);
+    go('list');
+  } catch (e) {
+    b.done();
+    await loadAll().catch(() => {});
+    if (isQuota(e)) saveError(e); else toast('復元できなかった。データは変わっていない: ' + (e.message || e), 4000);
+  }
+}
+
+/* ---------- 起動 ---------- */
+(async function start(){
+  try {
+    db = await openDB();
+    db.onversionchange = () => { db.close(); toast('アプリが更新された。開き直してほしい', 5000); };
+    await ensureDefaults();
+    await loadAll();
+    if (navigator.storage && navigator.storage.persisted && navigator.storage.persist) {
+      navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }).catch(() => {});
+    }
+    go('list');
+  } catch (e) {
+    console.error(e);
+    app.replaceChildren(h('main', {class:'wrap'}, h('h1', null, 'クローゼット'),
+      h('p', null, '保存領域(IndexedDB)を開けなかった。'),
+      h('p', null, String(e && e.message ? e.message : e)),
+      h('p', null, 'iPhoneの「ファイル」アプリから直接開いた場合や、プライベートブラウズでは動かないことがある。置き場に置いたURLをSafariで開き、ホーム画面に追加して使ってほしい。')));
+  }
+})();
+</script>
+</body>
+</html>
